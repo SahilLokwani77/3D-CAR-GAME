@@ -8,6 +8,8 @@ public class CarController : MonoBehaviour
 
     public float forwardAccel = 8f, reverseAccel = 4f, maxSpeed = 50f, turnStrength = 180, gravityForce = 10f, dragOnGround = 3f;
 
+    public float minSpeedToTurn = 3f;   // forward speed at which steering reaches full strength
+
     private float speedInput, turnInput;
 
     private bool grounded;          
@@ -18,6 +20,13 @@ public class CarController : MonoBehaviour
     // Start is called before the first frame update
     void Start()
     {
+        if (theRB == null || groundRayPoint == null)
+        {
+            Debug.LogError("CarController: assign 'theRB' and 'groundRayPoint' in the Inspector.", this);
+            enabled = false;
+            return;
+        }
+
         theRB.transform.parent = null;
     }
 
@@ -37,7 +46,11 @@ public class CarController : MonoBehaviour
 
         if (grounded)
         {
-            transform.rotation = Quaternion.Euler(transform.rotation.eulerAngles + new Vector3(0f, turnInput * turnStrength * Time.deltaTime * Input.GetAxis("Vertical"), 0f));
+            // Steering scales with signed forward speed: no turning while standing still,
+            // works while coasting, and is reversed automatically when the car rolls backward.
+            float forwardSpeed = Vector3.Dot(theRB.velocity, transform.forward);
+            float steerFactor = Mathf.Clamp(forwardSpeed / minSpeedToTurn, -1f, 1f);
+            transform.rotation = Quaternion.Euler(transform.rotation.eulerAngles + new Vector3(0f, turnInput * turnStrength * Time.deltaTime * steerFactor, 0f));
         }
 
         transform.position = theRB.transform.position;   
@@ -61,6 +74,11 @@ public class CarController : MonoBehaviour
             if(Mathf.Abs(speedInput) > 0)
             {
                 theRB.AddForce(transform.forward * speedInput);
+            }
+
+            if (theRB.velocity.magnitude > maxSpeed)
+            {
+                theRB.velocity = theRB.velocity.normalized * maxSpeed;
             }
         } else
         {
